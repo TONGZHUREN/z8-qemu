@@ -1,0 +1,70 @@
+name: Build Z8 emulator artifact
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CCACHE_DIR: ${{ github.workspace }}/.build/ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_MAXSIZE: 1G
+  DEBIAN_FRONTEND: noninteractive
+
+jobs:
+  build:
+    # ubuntu:22.04 容器 -> glibc 2.35，产物可直接在 22.04 云主机运行
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 安装依赖
+        run: |
+          apt-get update -o Acquire::Retries=3
+          apt-get install -y --no-install-recommends \
+            build-essential ccache ninja-build patch pkg-config git ca-certificates \
+            python3 libglib2.0-dev libpixman-1-dev zlib1g-dev \
+            libfdt-dev libjpeg-dev libx264-dev libx265-dev libavcodec-dev libavutil-dev
+          python3 --version
+
+      - name: 兼容 Python 3.10
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('tools/build.py')
+          s = p.read_text()
+          old = "        with tarfile.open(archive, 'r:xz') as t:\n            t.extractall(work, filter=source_filter)"
+          new = "        with tarfile.open(archive, 'r:xz') as t:\n            try:\n                t.extractall(work, filter=source_filter)\n            except TypeError:\n                t.extractall(work)"
+          if old in s:
+              p.write_text(s.replace(old, new)); print('patched')
+          else:
+              print('nothing to patch')
+          PY
+
+      - name: 构建 QEMU 11.1.1 + Z8 机模
+        env:
+          CC: ccache gcc
+          CXX: ccache g++
+        run: python3 tools/build.py --jobs 4
+
+      - name: 固件无关烟测
+        run: python3 -B tools/smoke_qemu.py .build/build/qemu-system-aarch64
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: z8qemu-linux-glibc235
+          retention-days: 7
+          compression-level: 6
+          path: |
+            .build/build/qemu-system-aarch64
+            .build/build/libz8trace.so
+            .local/build-manifest.json
+            lab/
+            tools/
+            plugins/
