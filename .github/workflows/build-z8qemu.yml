@@ -68,3 +68,4 @@ jobs:
             lab/
             tools/
             plugins/
+            deps/
