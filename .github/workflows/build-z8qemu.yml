@@ -55,6 +55,17 @@ jobs:
       - name: 固件无关烟测
         run: python3 -B tools/smoke_qemu.py .build/build/qemu-system-aarch64
 
+      - name: 收集运行时依赖库
+        run: |
+          mkdir -p deps
+          ldd .build/build/qemu-system-aarch64 | awk '/=> \//{print $3}' | sort -u | grep -vE 'libc\.so|libm\.so|libpthread|libdl\.so|librt\.so|ld-linux' | while read -r lib; do cp -L "$lib" deps/ 2>/dev/null || true; done
+          for lib in deps/libavcodec.so* deps/libavutil.so* deps/libswscale.so*; do
+            [ -e "$lib" ] || continue
+            ldd "$lib" | awk '/=> \//{print $3}' | sort -u | while read -r l2; do cp -L "$l2" deps/ 2>/dev/null || true; done
+          done
+          ls -l deps
+          echo DEPS_OK
+
       - name: 上传产物
         uses: actions/upload-artifact@v4
         with:
