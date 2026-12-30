@@ -36,6 +36,16 @@ jobs:
           python3 --version
           ninja --version
 
+      - name: 编译 FFmpeg 7.1（Z8 机模需要 AV_FRAME_FLAG_KEY 等新 API）
+        run: |
+          curl -L --retry 3 -o /tmp/ff.tar.xz https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz
+          tar xf /tmp/ff.tar.xz -C /tmp && cd /tmp/ffmpeg-7.1
+          ./configure --prefix=/usr/local --disable-programs --disable-doc --disable-asm \
+            --disable-everything --enable-decoder=h264,hevc,mjpeg --enable-parser=h264,hevc \
+            --enable-protocol=file --enable-swscale --enable-shared --disable-static
+          make -j4 && sudo make install && sudo ldconfig
+          pkg-config --modversion libavutil libavcodec
+
       - name: 构建 QEMU 11.1.1 + Z8 机模
         env:
           CC: ccache gcc
